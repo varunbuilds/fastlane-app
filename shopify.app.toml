@@ -41,6 +41,10 @@ api_version = "2027-01"
   topics = [ "app/uninstalled" ]
 
   [[webhooks.subscriptions]]
+  uri = "https://shocking-crow-348.ap-southeast-2.convex.site/webhooks/shopify"
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+
+  [[webhooks.subscriptions]]
   uri = "/webhooks/app/scopes_update"
   topics = [ "app/scopes_update" ]
 

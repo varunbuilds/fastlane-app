@@ -342,7 +342,9 @@ export const processUgcPipeline = internalAction({
       return null;
     }
     const logCtx = { traceId: job.traceId, jobId: job._id, shopDomain: job.shopDomain };
-    const mockAi = process.env.MOCK_AI === "true";
+    const mockVideo = process.env.MOCK_AI === "true";
+    const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+    const useMockScript = !hasGeminiKey && mockVideo;
 
     try {
       const toScripting: boolean = await ctx.runMutation(internal.jobs.updateJobStage, {
@@ -351,8 +353,12 @@ export const processUgcPipeline = internalAction({
       });
       if (!toScripting) return null;
 
-      const script = mockAi ? mockScript(job) : await generateScript(job);
-      logEvent("INFO", "Script generated", { ...logCtx, mock: mockAi });
+      const script = useMockScript ? mockScript(job) : await generateScript(job);
+      logEvent("INFO", "Script generated", {
+        ...logCtx,
+        mock: useMockScript,
+        provider: useMockScript ? "mock" : hasGeminiKey ? "gemini" : "openai",
+      });
 
       const toRendering: boolean = await ctx.runMutation(internal.jobs.updateJobStage, {
         jobId: job._id,
@@ -361,7 +367,7 @@ export const processUgcPipeline = internalAction({
       });
       if (!toRendering) return null;
 
-      if (mockAi) {
+      if (mockVideo) {
         await sleep(MOCK_RENDER_DELAY_MS);
         await ctx.runMutation(internal.jobs.completeJob, {
           jobId: job._id,

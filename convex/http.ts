@@ -166,10 +166,6 @@ http.route({
       logEvent("WARN", "Shopify webhook rejected: bad HMAC", { topic, shopDomain });
       return json(401, { error: "unauthorized" });
     }
-    if (!webhookId || !topic || !shopDomain) {
-      return json(400, { error: "missing shopify headers" });
-    }
-
     let payload: unknown;
     try {
       payload = JSON.parse(new TextDecoder().decode(rawBody));
@@ -178,18 +174,33 @@ http.route({
     }
     if (!isRecord(payload)) return json(400, { error: "invalid payload" });
 
+    const resolvedShopDomain =
+      shopDomain ??
+      (typeof payload.shop_domain === "string" ? payload.shop_domain : null);
+    if (!webhookId || !topic || !resolvedShopDomain) {
+      return json(400, { error: "missing shopify headers" });
+    }
+
     const order = topic === "orders/paid" ? parseOrder(payload) : undefined;
     if (topic === "orders/paid" && !order) {
-      logEvent("WARN", "orders/paid payload could not be parsed", { shopDomain, webhookId });
+      logEvent("WARN", "orders/paid payload could not be parsed", {
+        shopDomain: resolvedShopDomain,
+        webhookId,
+      });
     }
 
     const result = await ctx.runMutation(internal.webhooks.processShopifyWebhook, {
       webhookId,
       topic,
-      shopDomain,
+      shopDomain: resolvedShopDomain,
       order,
     });
-    logEvent("INFO", "Shopify webhook handled", { webhookId, topic, shopDomain, result });
+    logEvent("INFO", "Shopify webhook handled", {
+      webhookId,
+      topic,
+      shopDomain: resolvedShopDomain,
+      result,
+    });
     return json(200, { ok: true, result });
   }),
 });

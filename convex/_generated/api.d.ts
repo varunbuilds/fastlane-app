@@ -12,6 +12,7 @@ import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as jobs from "../jobs.js";
 import type * as lib_security from "../lib/security.js";
+import type * as sessions from "../sessions.js";
 import type * as shops from "../shops.js";
 import type * as webhooks from "../webhooks.js";
 
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   jobs: typeof jobs;
   "lib/security": typeof lib_security;
+  sessions: typeof sessions;
   shops: typeof shops;
   webhooks: typeof webhooks;
 }>;

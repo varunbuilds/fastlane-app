@@ -66,4 +66,20 @@ export default defineSchema({
   })
     .index("by_shop", ["shopDomain"])
     .index("by_order_id", ["shopifyOrderId"]),
+
+  shopifySessions: defineTable({
+    sessionId: v.string(),
+    shop: v.string(),
+    state: v.string(),
+    isOnline: v.boolean(),
+    scope: v.optional(v.string()),
+    expires: v.optional(v.number()),
+    accessToken: v.optional(v.string()),
+    userId: v.optional(v.string()),
+    refreshToken: v.optional(v.string()),
+    refreshTokenExpires: v.optional(v.number()),
+    onlineAccessInfo: v.optional(v.string()),
+  })
+    .index("by_session_id", ["sessionId"])
+    .index("by_shop", ["shop"]),
 });

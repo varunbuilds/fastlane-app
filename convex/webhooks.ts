@@ -107,7 +107,73 @@ export const processShopifyWebhook = internalMutation({
       if (shop && shop.isActive) {
         await ctx.db.patch("shops", shop._id, { isActive: false });
       }
-      logEvent("INFO", "Shop uninstalled", { shopDomain: args.shopDomain, known: shop !== null });
+      let deletedSessions = 0;
+      for await (const session of ctx.db
+        .query("shopifySessions")
+        .withIndex("by_shop", (q) => q.eq("shop", args.shopDomain))) {
+        await ctx.db.delete("shopifySessions", session._id);
+        deletedSessions++;
+      }
+      logEvent("INFO", "Shop uninstalled", {
+        shopDomain: args.shopDomain,
+        known: shop !== null,
+        deletedSessions,
+      });
+      return "processed";
+    }
+
+    if (
+      args.topic === "customers/data_request" ||
+      args.topic === "customers/redact"
+    ) {
+      logEvent("INFO", "Shopify compliance webhook acknowledged (no customer PII stored)", {
+        topic: args.topic,
+        shopDomain: args.shopDomain,
+        webhookId: args.webhookId,
+      });
+      return "processed";
+    }
+
+    if (args.topic === "shop/redact") {
+      const shop = await ctx.db
+        .query("shops")
+        .withIndex("by_shop_domain", (q) => q.eq("shopDomain", args.shopDomain))
+        .unique();
+      if (shop) {
+        await ctx.db.delete("shops", shop._id);
+      }
+
+      let deletedSessions = 0;
+      for await (const session of ctx.db
+        .query("shopifySessions")
+        .withIndex("by_shop", (q) => q.eq("shop", args.shopDomain))) {
+        await ctx.db.delete("shopifySessions", session._id);
+        deletedSessions++;
+      }
+
+      let deletedJobs = 0;
+      for await (const job of ctx.db
+        .query("ugcJobs")
+        .withIndex("by_shop", (q) => q.eq("shopDomain", args.shopDomain))) {
+        await ctx.db.delete("ugcJobs", job._id);
+        deletedJobs++;
+      }
+
+      let deletedAttributions = 0;
+      for await (const attr of ctx.db
+        .query("attributions")
+        .withIndex("by_shop", (q) => q.eq("shopDomain", args.shopDomain))) {
+        await ctx.db.delete("attributions", attr._id);
+        deletedAttributions++;
+      }
+
+      logEvent("INFO", "Shop redacted", {
+        shopDomain: args.shopDomain,
+        deletedShop: shop !== null,
+        deletedSessions,
+        deletedJobs,
+        deletedAttributions,
+      });
       return "processed";
     }
 

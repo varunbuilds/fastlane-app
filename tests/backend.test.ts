@@ -248,4 +248,73 @@ describe("Fastlane Convex Backend", () => {
     // 8 + 1 single refund = 9 (never 10).
     expect(afterFalError.shop?.creditsRemaining).toBe(9);
   });
+
+  it("stores/loads Convex Shopify sessions and purges shop + sessions on shop/redact", async () => {
+    const t = createTestBackend();
+
+    await t.mutation(api.shops.upsertShop, {
+      serverSecret: SERVER_SECRET,
+      shopDomain: SHOP_A,
+    });
+
+    await t.mutation(api.sessions.storeSession, {
+      serverSecret: SERVER_SECRET,
+      sessionId: `offline_${SHOP_A}`,
+      shop: SHOP_A,
+      state: "nonce-123",
+      isOnline: false,
+      scope: "read_products,write_products",
+      accessToken: "shpat_test_token",
+    });
+
+    const loaded = await t.query(api.sessions.loadSession, {
+      serverSecret: SERVER_SECRET,
+      sessionId: `offline_${SHOP_A}`,
+    });
+    expect(loaded?.accessToken).toBe("shpat_test_token");
+
+    const byShop = await t.query(api.sessions.findSessionsByShop, {
+      serverSecret: SERVER_SECRET,
+      shop: SHOP_A,
+    });
+    expect(byShop).toHaveLength(1);
+
+    // Mandatory compliance webhooks: customers/data_request & customers/redact return processed.
+    expect(
+      await t.mutation(internal.webhooks.processShopifyWebhook, {
+        webhookId: "wh-gdpr-data-req-1",
+        topic: "customers/data_request",
+        shopDomain: SHOP_A,
+      }),
+    ).toBe("processed");
+
+    expect(
+      await t.mutation(internal.webhooks.processShopifyWebhook, {
+        webhookId: "wh-gdpr-cust-redact-1",
+        topic: "customers/redact",
+        shopDomain: SHOP_A,
+      }),
+    ).toBe("processed");
+
+    // shop/redact removes the shop record and all its sessions.
+    expect(
+      await t.mutation(internal.webhooks.processShopifyWebhook, {
+        webhookId: "wh-gdpr-shop-redact-1",
+        topic: "shop/redact",
+        shopDomain: SHOP_A,
+      }),
+    ).toBe("processed");
+
+    const afterRedactDashboard = await t.query(api.shops.getShopDashboardData, {
+      serverSecret: SERVER_SECRET,
+      shopDomain: SHOP_A,
+    });
+    expect(afterRedactDashboard.shop).toBeNull();
+
+    const afterRedactSessions = await t.query(api.sessions.findSessionsByShop, {
+      serverSecret: SERVER_SECRET,
+      shop: SHOP_A,
+    });
+    expect(afterRedactSessions).toHaveLength(0);
+  });
 });
