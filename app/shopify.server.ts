@@ -5,6 +5,11 @@ import {
   shopifyApp,
 } from "@shopify/shopify-app-react-router/server";
 import { PrismaSessionStorage } from "@shopify/shopify-app-session-storage-prisma";
+import { api } from "../convex/_generated/api";
+import {
+  getConvexServerClient,
+  getConvexServerSecret,
+} from "./lib/convex.server";
 import prisma from "./db.server";
 
 const shopify = shopifyApp({
@@ -16,6 +21,22 @@ const shopify = shopifyApp({
   authPathPrefix: "/auth",
   sessionStorage: new PrismaSessionStorage(prisma),
   distribution: AppDistribution.AppStore,
+  hooks: {
+    afterAuth: async ({ session }) => {
+      try {
+        const convex = getConvexServerClient();
+        await convex.mutation(api.shops.upsertShop, {
+          serverSecret: getConvexServerSecret(),
+          shopDomain: session.shop,
+        });
+      } catch (error) {
+        console.error("[afterAuth] Failed to sync shop to Convex:", {
+          shop: session.shop,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
+  },
   future: {
     expiringOfflineAccessTokens: true,
   },
