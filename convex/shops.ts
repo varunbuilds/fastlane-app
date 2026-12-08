@@ -59,7 +59,7 @@ export const getShopDashboardData = query({
 
     const shop = await getShopByDomain(ctx, args.shopDomain);
     if (!shop) {
-      return { shop: null, jobs: [], totalAttributedRevenue: 0 };
+      return { shop: null, jobs: [], attributions: [], totalAttributedRevenue: 0 };
     }
 
     const jobs = await ctx.db
@@ -71,12 +71,18 @@ export const getShopDashboardData = query({
     const attributions = await ctx.db
       .query("attributions")
       .withIndex("by_shop", (q) => q.eq("shopDomain", args.shopDomain))
+      .order("desc")
       .take(ATTRIBUTION_SCAN_LIMIT);
 
     // Amounts are stored in the shop's own currency (shop_money), so summing is safe.
     const totalAttributedRevenue =
       Math.round(attributions.reduce((sum, a) => sum + a.revenueAmount, 0) * 100) / 100;
 
-    return { shop, jobs, totalAttributedRevenue };
+    return {
+      shop,
+      jobs,
+      attributions: attributions.slice(0, 50),
+      totalAttributedRevenue,
+    };
   },
 });
