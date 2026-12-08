@@ -7,6 +7,12 @@ export const jobFormatValidator = v.union(
   v.literal("slideshow"),
 );
 
+export const creatorPersonaValidator = v.union(
+  v.literal("gen_z_creator"),
+  v.literal("tech_reviewer"),
+  v.literal("lifestyle_host"),
+);
+
 export const jobStatusValidator = v.union(
   v.literal("queued"),
   v.literal("scripting"),
@@ -36,6 +42,7 @@ export default defineSchema({
     productTitle: v.string(),
     sourceImageUrl: v.string(),
     format: jobFormatValidator,
+    persona: v.optional(creatorPersonaValidator),
     status: jobStatusValidator,
     generatedScript: v.optional(generatedScriptValidator),
     falRequestId: v.optional(v.string()),

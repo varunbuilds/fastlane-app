@@ -9,7 +9,11 @@ import {
   mutation,
 } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
-import { generatedScriptValidator, jobFormatValidator } from "./schema";
+import {
+  creatorPersonaValidator,
+  generatedScriptValidator,
+  jobFormatValidator,
+} from "./schema";
 import { getShopByDomain } from "./shops";
 import {
   assertValidShopDomain,
@@ -126,6 +130,7 @@ export const createGenerationJob = mutation({
     productTitle: v.string(),
     sourceImageUrl: v.string(),
     format: jobFormatValidator,
+    persona: v.optional(creatorPersonaValidator),
   },
   handler: async (ctx, args) => {
     verifyServerSecret(args.serverSecret);
@@ -182,6 +187,7 @@ export const createGenerationJob = mutation({
       productTitle,
       sourceImageUrl: imageUrl.toString(),
       format: args.format,
+      persona: args.persona ?? "gen_z_creator",
       status: "queued",
       publishedToShopify: false,
       updatedAt: Date.now(),
@@ -430,19 +436,38 @@ const FORMAT_GUIDANCE: Record<Doc<"ugcJobs">["format"], string> = {
   slideshow: "A sequence of punchy text-overlay scenes showcasing product benefits.",
 };
 
+type CreatorPersona = NonNullable<Doc<"ugcJobs">["persona"]>;
+
+const PERSONA_GUIDANCE: Record<CreatorPersona, string> = {
+  gen_z_creator:
+    "Gen-Z Creator: high-energy, candid, fast-paced TikTok delivery with relatable everyday language.",
+  tech_reviewer:
+    "Tech Reviewer: crisp, analytical, detail-oriented breakdown highlighting specs, build quality, and real-world performance.",
+  lifestyle_host:
+    "Lifestyle Host: warm, polished, aspirational storytelling focused on aesthetic appeal and daily routine upgrades.",
+};
+
 function mockScript(job: Doc<"ugcJobs">): GeneratedScript {
+  const persona: CreatorPersona = job.persona ?? "gen_z_creator";
+  const hookByPersona: Record<CreatorPersona, string> = {
+    gen_z_creator: `Okay wait—stop scrolling, you actually need to see ${job.productTitle}.`,
+    tech_reviewer: `I tested ${job.productTitle} for a week—here's the honest breakdown.`,
+    lifestyle_host: `This one simple upgrade completely elevated my routine: ${job.productTitle}.`,
+  };
   return {
-    hook: `Stop scrolling — you need to see ${job.productTitle}.`,
-    body: `I've tried a lot of products, but ${job.productTitle} actually delivers. Here's why it's become part of my daily routine.`,
-    visualPrompt: `Vertical 9:16 handheld UGC video, natural lighting, person showcasing ${job.productTitle}, close-up product shots, authentic social media style.`,
+    hook: hookByPersona[persona],
+    body: `I've tried plenty of alternatives, but ${job.productTitle} genuinely stands out. Here's how it looks in action and why it's worth the switch.`,
+    visualPrompt: `Vertical 9:16 handheld UGC video (${PERSONA_GUIDANCE[persona]}), natural lighting, showcasing ${job.productTitle}, close-up product shots, authentic social media style.`,
   };
 }
 
 function buildPrompt(job: Doc<"ugcJobs">): string {
+  const persona: CreatorPersona = job.persona ?? "gen_z_creator";
   return [
     "You are a top-performing short-form UGC ad scriptwriter for TikTok, Reels and Shorts.",
     `Product: ${job.productTitle}`,
     `Format: ${job.format} — ${FORMAT_GUIDANCE[job.format]}`,
+    `Creator Persona: ${PERSONA_GUIDANCE[persona]}`,
     "Return ONLY a JSON object with string fields:",
     '- "hook": a scroll-stopping opening line (max 15 words)',
     '- "body": the spoken/overlay script (max 80 words)',
