@@ -9,6 +9,7 @@ import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { FastlaneTopBar } from "../components/FastlaneTopBar";
 import {
   formatConvexError,
   getConvexServerClient,
@@ -23,17 +24,17 @@ import { authenticate } from "../shopify.server";
 type JobFormat = "influencer_video" | "hook_demo" | "slideshow";
 type CreatorPersona = "gen_z_creator" | "tech_reviewer" | "lifestyle_host";
 type JobStatus = "queued" | "scripting" | "rendering" | "completed" | "failed";
-type LibraryFilter = "ALL" | "GENERATING" | "READY" | "LIVE";
+type FolderTab = "READY" | "GENERATING" | "LIVE" | "ALL";
 
 const FORMAT_LABELS: Record<JobFormat, string> = {
-  influencer_video: "UGC Product-in-Hand",
-  hook_demo: "3-Sec Scroll-Stopper",
+  influencer_video: "Talking Head UGC",
+  hook_demo: "UGC + Hook Demo",
   slideshow: "Viral Slideshow",
 };
 
 const PERSONA_LABELS: Record<CreatorPersona, string> = {
   gen_z_creator: "Everyday Buyer",
-  tech_reviewer: "Expert Reviewer",
+  tech_reviewer: "Tech Reviewer",
   lifestyle_host: "Aesthetic Lifestyle",
 };
 
@@ -69,6 +70,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     shopDomain,
+    shop: dashboardData.shop,
     jobs: dashboardData.jobs,
     products,
   };
@@ -83,7 +85,7 @@ export const action = async ({
   const shopDomain = session.shop;
 
   if (intent === "refresh") {
-    return { ok: true, intent: "refresh", message: "Ad Library updated" };
+    return { ok: true, intent: "refresh", message: "Library updated" };
   }
 
   if (intent === "publish") {
@@ -96,7 +98,7 @@ export const action = async ({
       return {
         ok: false,
         intent,
-        error: "This video isn't ready to add to your product page yet.",
+        error: "This video isn't ready to publish yet.",
       };
     }
 
@@ -119,7 +121,7 @@ export const action = async ({
         ok: true,
         intent: "publish",
         jobId,
-        message: `Added video to "${productTitle}" product page`,
+        message: `Published video to "${productTitle}" product page`,
       };
     } catch (error) {
       return {
@@ -141,9 +143,9 @@ function getRenderProgress(status: JobStatus): {
   percent: number;
   label: string;
 } {
-  if (status === "queued") return { percent: 22, label: "Preparing studio…" };
-  if (status === "scripting") return { percent: 55, label: "Writing script…" };
-  if (status === "rendering") return { percent: 84, label: "Rendering video…" };
+  if (status === "queued") return { percent: 25, label: "Starting studio…" };
+  if (status === "scripting") return { percent: 55, label: "Writing hook…" };
+  if (status === "rendering") return { percent: 85, label: "Rendering video…" };
   return { percent: 100, label: "Ready" };
 }
 
@@ -174,13 +176,15 @@ function buildCaptionAndHashtags(
   return `${hook}\n\n${body}\n\n${hashtags}`;
 }
 
-export default function AdLibraryPage() {
-  const { shopDomain, jobs, products } = useLoaderData<typeof loader>();
+export default function LibraryPage() {
+  const { shopDomain, shop, jobs, products } = useLoaderData<typeof loader>();
   const fetcher = useFetcher<ActionResult>();
   const revalidator = useRevalidator();
   const shopify = useAppBridge();
 
-  const [filter, setFilter] = useState<LibraryFilter>("ALL");
+  const [activeFolder, setActiveFolder] = useState<FolderTab>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [formatFilter, setFormatFilter] = useState<JobFormat | "ALL">("ALL");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const hasGenerating = useMemo(
@@ -196,28 +200,45 @@ export default function AdLibraryPage() {
     return map;
   }, [products]);
 
-  const counts = useMemo(() => {
+  const folderCounts = useMemo(() => {
+    let readyToPost = 0;
     let generating = 0;
-    let ready = 0;
-    let live = 0;
+    let liveOnStore = 0;
     for (const j of jobs) {
       if (ACTIVE_STATUSES.has(j.status)) generating++;
-      if (j.status === "completed") ready++;
-      if (j.publishedToShopify) live++;
+      if (j.publishedToShopify) liveOnStore++;
+      if (j.status === "completed" && !j.publishedToShopify) readyToPost++;
     }
-    return { all: jobs.length, generating, ready, live };
+    return { readyToPost, generating, liveOnStore, all: jobs.length };
   }, [jobs]);
 
   const filteredJobs = useMemo(() => {
+    const needle = searchQuery.trim().toLowerCase();
     return jobs.filter((job) => {
-      if (filter === "GENERATING") return ACTIVE_STATUSES.has(job.status);
-      if (filter === "READY") return job.status === "completed";
-      if (filter === "LIVE") return job.publishedToShopify;
-      return true;
+      if (
+        activeFolder === "READY" &&
+        !(job.status === "completed" && !job.publishedToShopify)
+      ) {
+        return false;
+      }
+      if (activeFolder === "GENERATING" && !ACTIVE_STATUSES.has(job.status)) {
+        return false;
+      }
+      if (activeFolder === "LIVE" && !job.publishedToShopify) {
+        return false;
+      }
+      if (formatFilter !== "ALL" && job.format !== formatFilter) {
+        return false;
+      }
+      if (!needle) return true;
+      const hook = job.generatedScript?.hook ?? "";
+      return (
+        job.productTitle.toLowerCase().includes(needle) ||
+        hook.toLowerCase().includes(needle)
+      );
     });
-  }, [jobs, filter]);
+  }, [jobs, activeFolder, formatFilter, searchQuery]);
 
-  // Automatically check for finished videos every 3 seconds while any ad is generating.
   useEffect(() => {
     if (!hasGenerating) return;
     const interval = setInterval(() => {
@@ -277,7 +298,7 @@ export default function AdLibraryPage() {
     void copyWithFeedback(
       `link:${job._id}`,
       url,
-      "Trackable sales link copied!",
+      "Trackable link copied!",
     );
   };
 
@@ -301,76 +322,137 @@ export default function AdLibraryPage() {
     fetcher.submit({ intent: "refresh" }, { method: "POST" });
   };
 
+  const creditsRemaining = shop?.creditsRemaining ?? 0;
+
   return (
-    <div className="fl-page">
-      {/* Header */}
-      <header className="fl-header">
-        <div className="fl-header-title-group">
-          <span className="fl-brand-eyebrow">
-            <span className="fl-brand-mark" />
-            Fastlane Studio
-          </span>
-          <div className="fl-header-title-row">
-            <h1 className="fl-h1">Ad Library</h1>
-            {hasGenerating && (
-              <span className="fl-badge fl-badge--generating">
-                <span className="fl-status-dot fl-status-dot--amber" />
-                Generating {counts.generating} ad
-                {counts.generating === 1 ? "" : "s"}…
-              </span>
-            )}
-          </div>
+    <div className="fl-page fl-page--wide">
+      <FastlaneTopBar
+        creditsRemaining={creditsRemaining}
+        rightSlot={
+          <Link to="/app/create" className="fl-btn">
+            Create
+          </Link>
+        }
+      />
+
+      <div className="fl-section-header">
+        <div>
+          <h1 className="fl-h1">Library</h1>
           <p className="fl-subtitle">
-            Preview your vertical video ads, copy ready-to-post captions &amp;
-            trackable links, or publish straight to your Shopify product pages.
+            Preview generated videos, copy captions and trackable links, or
+            publish to your product pages.
           </p>
         </div>
-
-        <div className="fl-header-actions">
-          <button
-            type="button"
-            className="fl-secondary-btn"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-          >
-            {isRefreshing ? "Updating…" : "Refresh"}
-          </button>
-          <Link to="/app" className="fl-primary-btn" style={{ width: "auto", height: "36px", fontSize: "13px" }}>
-            + Create Ad
-          </Link>
-        </div>
-      </header>
+        <button
+          type="button"
+          className="fl-btn"
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+        >
+          {isRefreshing ? "Updating…" : "Refresh"}
+        </button>
+      </div>
 
       {fetcher.data && !fetcher.data.ok && (
-        <div className="fl-banner fl-banner--error" role="alert">
-          <span>{fetcher.data.error}</span>
+        <div className="fl-notice" role="alert">
+          <div className="fl-notice-left">
+            <span className="fl-dot fl-dot--charcoal" />
+            <span>{fetcher.data.error}</span>
+          </div>
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div>
-        <div
-          className="fl-segmented"
-          role="tablist"
-          aria-label="Filter ad library"
-        >
+      {/* Subtle Monochrome Folder-Tab Cards */}
+      <section className="fl-folder-grid" aria-label="Library Folders">
+        {(
+          [
+            {
+              key: "READY" as const,
+              label: "Ready to post",
+              count: folderCounts.readyToPost,
+              hint: "Completed videos",
+            },
+            {
+              key: "GENERATING" as const,
+              label: "Generating",
+              count: folderCounts.generating,
+              hint: "In progress",
+            },
+            {
+              key: "LIVE" as const,
+              label: "Live on store",
+              count: folderCounts.liveOnStore,
+              hint: "On product pages",
+            },
+            {
+              key: "ALL" as const,
+              label: "All assets",
+              count: folderCounts.all,
+              hint: "Full library",
+            },
+          ] as const
+        ).map((folder) => {
+          const isSelected = activeFolder === folder.key;
+          return (
+            <button
+              key={folder.key}
+              type="button"
+              className={`fl-folder-card ${
+                isSelected ? "fl-folder-card--active" : ""
+              }`}
+              onClick={() => setActiveFolder(folder.key)}
+            >
+              <div className="fl-folder-top">
+                <span className="fl-folder-icon" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                    <path
+                      d="M2.5 5.5A1.5 1.5 0 0 1 4 4h4l1.5 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5v-9Z"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span className="fl-folder-count">{folder.count}</span>
+              </div>
+              <div>
+                <div className="fl-folder-label">{folder.label}</div>
+                <div className="fl-caption">{folder.hint}</div>
+              </div>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Search & Preset Filter Controls */}
+      <div className="fl-section-header">
+        <input
+          type="search"
+          className="fl-search-input"
+          aria-label="Search library"
+          placeholder="Search by product or hook…"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+
+        <div className="fl-segmented" role="tablist" aria-label="Filter preset">
           {(
             [
-              ["ALL", `All Ads (${counts.all})`],
-              ["GENERATING", `Generating (${counts.generating})`],
-              ["READY", `Ready to Post (${counts.ready})`],
-              ["LIVE", `Live on Store (${counts.live})`],
+              ["ALL", "All presets"],
+              ["influencer_video", "Talking Head"],
+              ["hook_demo", "Hook Demo"],
+              ["slideshow", "Slideshow"],
             ] as const
           ).map(([value, label]) => (
             <button
               key={value}
               type="button"
               role="tab"
-              aria-selected={filter === value}
-              className={`fl-seg-btn fl-tabular ${
-                filter === value ? "fl-seg-btn--active" : ""
+              aria-selected={formatFilter === value}
+              className={`fl-seg-btn ${
+                formatFilter === value ? "fl-seg-btn--active" : ""
               }`}
-              onClick={() => setFilter(value)}
+              onClick={() => setFormatFilter(value)}
             >
               {label}
             </button>
@@ -378,33 +460,46 @@ export default function AdLibraryPage() {
         </div>
       </div>
 
-      {/* 2-Column Social-Ready Ad Cards */}
+      {/* 2-Column Media Cards or Minimalist Empty State */}
       {filteredJobs.length === 0 ? (
         <div className="fl-card">
           <div className="fl-empty">
-            <h2 className="fl-empty-title">
-              {jobs.length === 0
-                ? "Your Ad Library is empty"
-                : "No ads in this tab"}
+            <span className="fl-empty-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                <rect
+                  x="3"
+                  y="4"
+                  width="14"
+                  height="12"
+                  rx="2.5"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d="M8.5 7.5 13 10l-4.5 2.5v-5Z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <h2 className="fl-card-title">
+              {jobs.length === 0 ? "Nothing made yet" : "No videos in this view"}
             </h2>
-            <p className="fl-empty-desc">
+            <p className="fl-caption">
               {jobs.length === 0
-                ? "Pick a product in Create Ad to generate your first scroll-stopping 9:16 video ad."
-                : "Switch tabs above or create a new video ad for another product."}
+                ? "Pick a product from your store and generate your first vertical video ad."
+                : "Try selecting another folder or clearing your search."}
             </p>
             {jobs.length === 0 && (
-              <Link
-                to="/app"
-                className="fl-primary-btn"
-                style={{ width: "auto", height: "40px", fontSize: "13px" }}
-              >
-                Create Your First Ad →
+              <Link to="/app/create" className="fl-generate-btn">
+                Make something
               </Link>
             )}
           </div>
         </div>
       ) : (
-        <section className="fl-library-grid" aria-label="Video Ads">
+        <section className="fl-library-grid" aria-label="Video Library">
           {filteredJobs.map((job) => {
             const isGenerating = ACTIVE_STATUSES.has(job.status);
             const isPublishingThis =
@@ -421,7 +516,6 @@ export default function AdLibraryPage() {
 
             return (
               <article key={job._id} className="fl-ad-card">
-                {/* Left: 9:16 Video Preview or Animated Progress Bar */}
                 <div>
                   {job.status === "completed" && job.outputVideoUrl ? (
                     <video
@@ -434,26 +528,19 @@ export default function AdLibraryPage() {
                       <track kind="captions" />
                     </video>
                   ) : (
-                    <div
-                      className={`fl-render-frame ${
-                        job.status === "failed"
-                          ? "fl-render-frame--failed"
-                          : ""
-                      }`}
-                    >
+                    <div className="fl-render-frame">
                       {job.status === "failed" ? (
                         <>
-                          <span className="fl-status-dot fl-status-dot--red" />
-                          <span style={{ fontSize: "13px", fontWeight: 600 }}>
-                            Generation Failed
+                          <span className="fl-dot fl-dot--charcoal" />
+                          <span style={{ fontSize: "13px", fontWeight: 500 }}>
+                            Generation failed
                           </span>
-                          <span style={{ fontSize: "11px" }}>
-                            1 credit returned
-                          </span>
+                          <span className="fl-caption">1 credit returned</span>
                         </>
                       ) : (
                         <>
-                          <span style={{ fontSize: "13px", fontWeight: 600 }}>
+                          <span className="fl-dot fl-dot--orange" />
+                          <span style={{ fontSize: "13px", fontWeight: 500 }}>
                             {progress.label}
                           </span>
                           <div className="fl-progress-track">
@@ -462,16 +549,12 @@ export default function AdLibraryPage() {
                               style={{ width: `${progress.percent}%` }}
                             />
                           </div>
-                          <span style={{ fontSize: "11px", opacity: 0.72 }}>
-                            Usually takes ~10 seconds
-                          </span>
                         </>
                       )}
                     </div>
                   )}
                 </div>
 
-                {/* Right: 3-Second Hook, Voiceover & Caption Copy, 3 Action Buttons */}
                 <div className="fl-ad-details">
                   <div
                     style={{
@@ -481,68 +564,65 @@ export default function AdLibraryPage() {
                     }}
                   >
                     <h2 className="fl-card-title">{displayTitle}</h2>
-                    <div className="fl-badge-row">
-                      {job.publishedToShopify ? (
-                        <span className="fl-badge fl-badge--emerald">
-                          Live on Store
-                        </span>
-                      ) : job.status === "completed" ? (
-                        <span className="fl-badge fl-badge--emerald">
-                          Ready to Post
-                        </span>
-                      ) : job.status === "failed" ? (
-                        <span className="fl-badge fl-badge--critical">
-                          Failed
-                        </span>
-                      ) : (
-                        <span className="fl-badge fl-badge--generating">
-                          Generating
-                        </span>
-                      )}
-                      <span className="fl-badge fl-badge--neutral">
-                        {FORMAT_LABELS[job.format]}
+                    <div className="fl-tag-row">
+                      <span className="fl-tag">
+                        <span
+                          className={`fl-dot ${
+                            isGenerating
+                              ? "fl-dot--orange"
+                              : job.status === "completed"
+                                ? "fl-dot--charcoal"
+                                : "fl-dot--muted"
+                          }`}
+                        />
+                        {job.publishedToShopify
+                          ? "Live on store"
+                          : job.status === "completed"
+                            ? "Ready to post"
+                            : job.status === "failed"
+                              ? "Failed"
+                              : "Generating"}
                       </span>
-                      <span className="fl-badge fl-badge--draft">
-                        {personaLabel}
-                      </span>
+                      <span className="fl-tag">{FORMAT_LABELS[job.format]}</span>
+                      <span className="fl-tag">{personaLabel}</span>
                     </div>
                   </div>
 
                   {job.generatedScript ? (
                     <>
-                      <div className="fl-hook-callout">
-                        <span className="fl-callout-eyebrow">
-                          3-Second Hook
-                        </span>
+                      <div className="fl-surface-box">
+                        <span className="fl-eyebrow">3-Second Hook</span>
                         <span className="fl-hook-text">
                           &ldquo;{job.generatedScript.hook}&rdquo;
                         </span>
                       </div>
 
-                      <div className="fl-caption-box">
-                        <span className="fl-callout-eyebrow">
-                          Voiceover &amp; Caption Copy
-                        </span>
-                        <span className="fl-script-body">
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "3px",
+                        }}
+                      >
+                        <span className="fl-eyebrow">Caption &amp; Script</span>
+                        <span className="fl-caption">
                           {job.generatedScript.body}
                         </span>
                       </div>
                     </>
                   ) : isGenerating ? (
-                    <div className="fl-hook-callout">
-                      <span className="fl-callout-eyebrow">In Progress</span>
-                      <span className="fl-script-body">
-                        Writing your 3-second hook and creator voiceover for{" "}
-                        {displayTitle}…
+                    <div className="fl-surface-box">
+                      <span className="fl-caption">
+                        Writing your 3-second hook and script for {displayTitle}…
                       </span>
                     </div>
                   ) : null}
 
                   {job.status === "failed" && (
-                    <div className="fl-banner fl-banner--error">
-                      <span>
-                        We couldn&apos;t finish this video. Your 1 ad credit was
-                        automatically refunded.
+                    <div className="fl-surface-box">
+                      <span className="fl-caption">
+                        We couldn&apos;t finish this video. Your 1 credit was
+                        returned automatically.
                       </span>
                     </div>
                   )}
@@ -552,39 +632,56 @@ export default function AdLibraryPage() {
                       <div className="fl-ad-actions-row">
                         <button
                           type="button"
-                          className="fl-secondary-btn"
+                          className="fl-btn"
                           onClick={() => handleCopyCaption(job)}
                         >
                           {copiedKey === `caption:${job._id}`
-                            ? "Copied!"
-                            : "Copy Caption & Hashtags"}
+                            ? "Copied"
+                            : "Copy Caption"}
                         </button>
 
                         <button
                           type="button"
-                          className="fl-secondary-btn"
+                          className="fl-btn"
                           onClick={() => handleCopyLink(job)}
                         >
                           {copiedKey === `link:${job._id}`
-                            ? "Copied!"
-                            : "Copy Trackable Link"}
+                            ? "Copied"
+                            : "Copy Link"}
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        className={`fl-publish-btn ${
-                          job.publishedToShopify ? "fl-publish-btn--live" : ""
-                        }`}
-                        disabled={job.publishedToShopify || isPublishingThis}
-                        onClick={() => handlePublish(job)}
-                      >
-                        {job.publishedToShopify
-                          ? "Live on Product Page"
-                          : isPublishingThis
-                            ? "Adding to Product Page…"
-                            : "Add to Product Page"}
-                      </button>
+                      {job.publishedToShopify ? (
+                        <span className="fl-published-pill">
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 20 20"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="m5 10.5 3.2 3.2L15 7"
+                              stroke="currentColor"
+                              strokeWidth="1.75"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          Live on Product Page
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="fl-charcoal-btn fl-charcoal-btn--full"
+                          disabled={isPublishingThis}
+                          onClick={() => handlePublish(job)}
+                        >
+                          {isPublishingThis
+                            ? "Publishing…"
+                            : "Publish to Product Page"}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

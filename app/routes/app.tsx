@@ -26,9 +26,9 @@ export default function App() {
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Create Ad</s-link>
-        <s-link href="/app/queue">Ad Library</s-link>
-        <s-link href="/app/analytics">Sales &amp; ROI</s-link>
+        <s-link href="/app/create">Create</s-link>
+        <s-link href="/app/queue">Library</s-link>
+        <s-link href="/app/analytics">Analytics</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>

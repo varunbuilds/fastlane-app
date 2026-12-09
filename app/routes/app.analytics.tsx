@@ -3,6 +3,7 @@ import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Link, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { api } from "../../convex/_generated/api";
+import { FastlaneTopBar } from "../components/FastlaneTopBar";
 import {
   getConvexServerClient,
   getConvexServerSecret,
@@ -53,7 +54,7 @@ function formatDate(ms: number): string {
   }).format(new Date(ms));
 }
 
-export default function SalesRoiPage() {
+export default function AnalyticsPage() {
   const { shop, jobs, attributions, totalAttributedRevenue } =
     useLoaderData<typeof loader>();
 
@@ -70,94 +71,92 @@ export default function SalesRoiPage() {
   const creditsRemaining = shop?.creditsRemaining ?? 0;
 
   return (
-    <div className="fl-page">
-      {/* Header */}
-      <header className="fl-header">
-        <div className="fl-header-title-group">
-          <span className="fl-brand-eyebrow">
-            <span className="fl-brand-mark" />
-            Fastlane Studio
-          </span>
-          <h1 className="fl-h1">Sales &amp; ROI</h1>
+    <div className="fl-page fl-page--wide">
+      <FastlaneTopBar
+        creditsRemaining={creditsRemaining}
+        rightSlot={
+          <Link to="/app/create" className="fl-btn">
+            Create
+          </Link>
+        }
+      />
+
+      <div className="fl-section-header">
+        <div>
+          <h1 className="fl-h1">Analytics</h1>
           <p className="fl-subtitle">
-            See every Shopify order and dollar of revenue driven directly by
-            your Fastlane video ads.
+            Verified Shopify orders and sales driven by your Fastlane video ads.
           </p>
         </div>
+        <Link to="/app/queue" className="fl-btn">
+          Open Library
+        </Link>
+      </div>
 
-        <div className="fl-header-actions">
-          <Link to="/app/queue" className="fl-secondary-btn">
-            Open Ad Library
-          </Link>
-          <Link
-            to="/app"
-            className="fl-primary-btn"
-            style={{ width: "auto", height: "36px", fontSize: "13px" }}
-          >
-            + Create Ad
-          </Link>
-        </div>
-      </header>
-
-      {/* 3 Bold E-Commerce KPI Cards */}
-      <section className="fl-kpi-strip" aria-label="Sales and ROI Metrics">
+      {/* 3 Monochrome KPI Cards */}
+      <section className="fl-kpi-strip" aria-label="Sales Summary">
         <div className="fl-kpi-card">
-          <div className="fl-kpi-top">
-            <span className="fl-kpi-label">Attributed Video Revenue</span>
-            <span className="fl-badge fl-badge--emerald">Verified Sales</span>
-          </div>
+          <span className="fl-caption">Attributed Sales</span>
           <span className="fl-kpi-value">
             {formatCurrency(totalAttributedRevenue)}
           </span>
-          <span className="fl-kpi-meta">
-            Total revenue from shoppers who clicked your video links
+          <span className="fl-caption">
+            Revenue from shoppers who clicked your links
           </span>
         </div>
 
         <div className="fl-kpi-card">
-          <div className="fl-kpi-top">
-            <span className="fl-kpi-label">Orders Driven</span>
-            <span className="fl-badge fl-badge--emerald">Paid Orders</span>
-          </div>
+          <span className="fl-caption">Orders Driven</span>
           <span className="fl-kpi-value">{attributions.length}</span>
-          <span className="fl-kpi-meta">
-            Completed checkouts attributed to Fastlane ads
+          <span className="fl-caption">
+            Paid checkouts linked to Fastlane ads
           </span>
         </div>
 
         <div className="fl-kpi-card">
-          <div className="fl-kpi-top">
-            <span className="fl-kpi-label">Remaining Ad Credits</span>
-            <span className="fl-badge fl-badge--neutral">1 credit / ad</span>
-          </div>
+          <span className="fl-caption">Ad Credits Remaining</span>
           <span className="fl-kpi-value">{creditsRemaining}</span>
-          <span className="fl-kpi-meta">
-            Available to generate new product video ads
-          </span>
+          <span className="fl-caption">1 credit per generated video ad</span>
         </div>
       </section>
 
-      {/* Attributed Sales Table + 3-Step Merchant Guide */}
-      <div className="fl-roi-grid">
-        {/* Left: Attributed Sales Table */}
-        <section className="fl-card" aria-label="Attributed Sales">
+      {/* Attributed Orders Table + 3-Step Guide */}
+      <div className="fl-analytics-grid">
+        <section className="fl-card" aria-label="Attributed Orders">
           <div className="fl-card-header">
-            <h2 className="fl-card-title">Attributed Sales</h2>
-            <span className="fl-badge fl-badge--emerald">
-              {attributions.length} Order{attributions.length === 1 ? "" : "s"}
+            <h2 className="fl-card-title">Attributed Orders</h2>
+            <span className="fl-tag fl-tabular">
+              {attributions.length} order{attributions.length === 1 ? "" : "s"}
             </span>
           </div>
 
           {attributions.length === 0 ? (
             <div className="fl-empty">
-              <h3 className="fl-empty-title">No attributed sales yet</h3>
-              <p className="fl-empty-desc">
-                Once you share your video ads with their trackable links on
-                TikTok, Instagram Reels, or YouTube Shorts, every completed
-                order appears right here automatically.
+              <span className="fl-empty-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                  <path
+                    d="M3.5 14.5 7.5 10l3 2.5L16.5 6"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M13 6h3.5v3.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              <h3 className="fl-card-title">No attributed orders yet</h3>
+              <p className="fl-caption">
+                Share any video from your Library using its trackable link.
+                Completed checkouts appear here automatically.
               </p>
-              <Link to="/app/queue" className="fl-secondary-btn">
-                Get Trackable Links in Ad Library →
+              <Link to="/app/queue" className="fl-btn">
+                Go to Library
               </Link>
             </div>
           ) : (
@@ -174,17 +173,14 @@ export default function SalesRoiPage() {
                 <tbody>
                   {attributions.map((row) => (
                     <tr key={row._id}>
-                      <td className="fl-tabular" style={{ fontWeight: 600 }}>
+                      <td className="fl-tabular" style={{ fontWeight: 500 }}>
                         #{row.shopifyOrderId}
                       </td>
                       <td>{jobTitleById.get(row.ugcJobId) ?? "Video Ad"}</td>
-                      <td
-                        className="fl-tabular"
-                        style={{ fontWeight: 700, color: "#047857" }}
-                      >
+                      <td className="fl-tabular" style={{ fontWeight: 600 }}>
                         {formatCurrency(row.revenueAmount, row.currency)}
                       </td>
-                      <td className="fl-product-sub">
+                      <td className="fl-caption">
                         {formatDate(row.recordedAt)}
                       </td>
                     </tr>
@@ -195,25 +191,19 @@ export default function SalesRoiPage() {
           )}
         </section>
 
-        {/* Right: 3-Step Merchant Attribution Guide */}
-        <aside
-          className="fl-card"
-          aria-label="How to Attribute TikTok and Reels Sales"
-        >
+        <aside className="fl-card" aria-label="Track TikTok and Reels Sales">
           <div className="fl-card-header">
-            <h2 className="fl-card-title">
-              How to Attribute TikTok &amp; Reels Sales
-            </h2>
+            <h2 className="fl-card-title">Track TikTok &amp; Reels Sales</h2>
           </div>
 
           <div className="fl-guide-list">
             <div className="fl-guide-step">
               <span className="fl-guide-num">1</span>
               <div>
-                <div className="fl-guide-title">Create your video ad</div>
-                <div className="fl-guide-desc">
-                  Pick a product in Create Ad, choose your format and creator
-                  style, and generate a 9:16 vertical video in seconds.
+                <div className="fl-guide-title">Generate a video ad</div>
+                <div className="fl-caption">
+                  Select a product on Create, pick a preset, and generate your
+                  9:16 vertical ad.
                 </div>
               </div>
             </div>
@@ -221,13 +211,10 @@ export default function SalesRoiPage() {
             <div className="fl-guide-step">
               <span className="fl-guide-num">2</span>
               <div>
-                <div className="fl-guide-title">
-                  Share with your Trackable Link
-                </div>
-                <div className="fl-guide-desc">
-                  In Ad Library, click &ldquo;Copy Trackable Link&rdquo; and use
-                  it in your TikTok bio, Reels sticker, or paid ad destination
-                  URL.
+                <div className="fl-guide-title">Share your trackable link</div>
+                <div className="fl-caption">
+                  Copy the link from Library and use it in your TikTok bio,
+                  Reels sticker, or ad destination URL.
                 </div>
               </div>
             </div>
@@ -235,11 +222,9 @@ export default function SalesRoiPage() {
             <div className="fl-guide-step">
               <span className="fl-guide-num">3</span>
               <div>
-                <div className="fl-guide-title">Watch verified ROI roll in</div>
-                <div className="fl-guide-desc">
-                  Every time a shopper clicks your link and completes checkout
-                  on your store, the order and revenue show up here
-                  automatically.
+                <div className="fl-guide-title">Review attributed orders</div>
+                <div className="fl-caption">
+                  Every paid order from your links is logged here automatically.
                 </div>
               </div>
             </div>
